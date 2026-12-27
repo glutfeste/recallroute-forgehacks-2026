@@ -1,0 +1,10 @@
+const assert=require("node:assert/strict"),test=require("node:test"),rr=require("../model.js"),data=require("../dataset.js");
+const m=rr.fit(data);
+test("training is fitted from 80 distinct synthetic samples; 30 held-out cases are disjoint",()=>{
+ assert.equal(m.totalDocs,80);const train=Object.values(data.train).flat(),held=Object.values(data.holdout).flat();assert.equal(new Set(train).size,80);assert.equal(held.length,30);assert.equal(new Set([...train,...held]).size,110);
+});
+test("model uses learned evidence and reproduces scores",()=>{let note="A histogram is a chart of frequency distributions.";let a=rr.classify(m,note),b=rr.classify(m,note);assert.deepEqual(a,b);assert.equal(a.top,"concept");assert.ok(a.recognized>2);assert.ok(Math.abs(a.all.reduce((s,v)=>s+v.p,0)-1)<1e-10);});
+test("held-out synthetic accuracy and per-class behavior",()=>{const e=rr.evaluate(m,data.holdout);console.log("HELD_OUT",JSON.stringify(e));assert.ok(e.accuracy>=0.77,JSON.stringify(e));assert.ok(e.selectiveAccuracy>=0.8);for(const [label,s] of Object.entries(e.perClass))assert.ok(s.correct>=3,label);});
+test("unknown text abstains instead of pretending certainty",()=>{const p=rr.classify(m,"Skyscraper quartz orbit violet.");assert.equal(p.label,"review");assert.equal(p.recognized,0);assert.equal(rr.classify(m,"").label,"review");});
+test("one note per line and multiple sentences generate independent cards",()=>{assert.deepEqual(rr.splitNotes("- A term is a value. Another term is a name.\n• If rain falls, paths become wet."),["A term is a value.","Another term is a name.","If rain falls, paths become wet."]);assert.equal(rr.splitNotes(Array.from({length:90},(_,i)=>"Line "+i).join("\n")).length,60);});
+test("intent cards preserve original notes and produce real feedback",()=>{const s="Unlike a sketch, a blueprint gives precise dimensions.";const card=rr.makeCard(m,data,s);assert.equal(card.note,s);assert.equal(card.prediction.top,"contrast");assert.ok(card.question.length>0);assert.equal(rr.makeCard(m,data,"Skyscraper quartz orbit violet.").label,"review");});
